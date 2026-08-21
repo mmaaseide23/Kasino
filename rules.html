@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="The complete two-player rules for Kasino.">
+<title>Kasino · Rules</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+
+<style>
+:root{
+  --ground:#EDEFF1; --surface:#FCFCFB; --raise:#F4F6F7;
+  --ink:#15181B; --muted:#5E6872; --line:#D2D8DE; --line-soft:#E2E6EA;
+  --accent:#9E2B2B; --accent-wash:rgba(158,43,43,.07);
+  --steel:#3A5872; --steel-wash:rgba(58,88,114,.08);
+  --shadow:0 1px 2px rgba(20,25,30,.07), 0 10px 30px rgba(20,25,30,.05);
+  --face-display:"Familjen Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --face-body:"Literata", Georgia, "Times New Roman", serif;
+  --face-mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --ground:#131719; --surface:#1B2024; --raise:#232A2F;
+    --ink:#E7EAEC; --muted:#98A2AC; --line:#2C333A; --line-soft:#242A30;
+    --accent:#E28380; --accent-wash:rgba(226,131,128,.11);
+    --steel:#8DAEC9; --steel-wash:rgba(141,174,201,.11);
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 30px rgba(0,0,0,.32);
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#131719; --surface:#1B2024; --raise:#232A2F;
+  --ink:#E7EAEC; --muted:#98A2AC; --line:#2C333A; --line-soft:#242A30;
+  --accent:#E28380; --accent-wash:rgba(226,131,128,.11);
+  --steel:#8DAEC9; --steel-wash:rgba(141,174,201,.11);
+  --shadow:0 1px 2px rgba(0,0,0,.45), 0 10px 30px rgba(0,0,0,.32);
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--face-body); font-size:17px; line-height:1.62;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:46rem; margin:0 auto; padding:clamp(2rem,6vw,4.5rem) clamp(1.15rem,5vw,2rem) 5rem}
+
+.mast{display:flex; flex-direction:column; gap:1rem; padding-bottom:2rem; border-bottom:2px solid var(--ink)}
+.eyebrow{
+  font-family:var(--face-mono); font-size:.72rem; font-weight:500;
+  letter-spacing:.16em; text-transform:uppercase; color:var(--accent); margin:0;
+}
+.mast h1{
+  font-family:var(--face-display); font-weight:700; font-size:clamp(2.9rem,10vw,4.6rem);
+  line-height:.94; letter-spacing:-.03em; margin:0; text-wrap:balance;
+}
+.mast h1 em{font-style:normal; color:var(--muted)}
+.standfirst{margin:0; font-size:1.075rem; color:var(--muted); max-width:34rem}
+.facts{
+  display:flex; flex-wrap:wrap; gap:.4rem .5rem; list-style:none; margin:.35rem 0 0; padding:0;
+  font-family:var(--face-mono); font-size:.74rem; letter-spacing:.03em;
+}
+.facts li{
+  background:var(--raise); border:1px solid var(--line-soft); border-radius:2px;
+  padding:.28rem .55rem; color:var(--muted);
+}
+.facts li b{color:var(--ink); font-weight:600}
+
+.sec{padding-top:3rem}
+.sec h2{
+  display:flex; align-items:baseline; gap:.7rem; margin:0 0 1rem;
+  font-family:var(--face-display); font-weight:600; font-size:1.45rem;
+  letter-spacing:-.015em; line-height:1.2; text-wrap:balance;
+}
+.sec h2 .s{
+  font-family:var(--face-mono); font-size:.78rem; font-weight:500; color:var(--accent);
+  letter-spacing:.02em; flex:none; transform:translateY(-.1em);
+}
+.sec h3{
+  font-family:var(--face-display); font-weight:600; font-size:1rem;
+  letter-spacing:.005em; margin:1.9rem 0 .5rem;
+}
+.sec p{margin:0 0 .95rem}
+.sec > p:last-child{margin-bottom:0}
+ul.body, ol.body{margin:0 0 1rem; padding-left:1.15rem; display:flex; flex-direction:column; gap:.45rem}
+ul.body li::marker{color:var(--accent)}
+ol.body li::marker{color:var(--muted); font-family:var(--face-mono); font-size:.85em}
+
+.c{
+  font-family:var(--face-display); font-weight:600; font-size:.94em;
+  white-space:nowrap; border:1px solid var(--line); border-radius:3px;
+  padding:.04em .34em; background:var(--surface); letter-spacing:-.01em;
+}
+.c.red{color:var(--accent); border-color:var(--accent-wash)}
+.eq{font-family:var(--face-mono); font-size:.86em; color:var(--muted)}
+
+.tiles{display:grid; grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr)); gap:.75rem; margin:.4rem 0 1.4rem}
+.tile{
+  background:var(--surface); border:1px solid var(--line); border-radius:6px;
+  box-shadow:var(--shadow); padding:.95rem 1rem 1rem;
+  display:flex; flex-direction:column; gap:.7rem;
+}
+.tile .rank{
+  font-family:var(--face-display); font-weight:700; font-size:2.05rem;
+  line-height:1; letter-spacing:-.04em;
+}
+.tile.r .rank{color:var(--accent)}
+.tile .split{display:flex; gap:1.1rem; font-family:var(--face-mono); font-size:.72rem; letter-spacing:.02em}
+.tile .split div{display:flex; flex-direction:column; gap:.14rem}
+.tile .split span{color:var(--muted); text-transform:uppercase; letter-spacing:.11em; font-size:.63rem}
+.tile .split b{font-size:1.15rem; font-weight:600; font-variant-numeric:tabular-nums; line-height:1}
+.tile .note{font-family:var(--face-body); font-size:.82rem; color:var(--muted); line-height:1.45}
+
+.tbl-scroll{overflow-x:auto; margin:.3rem 0 1.2rem; -webkit-overflow-scrolling:touch}
+table{border-collapse:collapse; width:100%; min-width:22rem; font-size:.9rem}
+caption{
+  font-family:var(--face-mono); font-size:.68rem; letter-spacing:.13em; text-transform:uppercase;
+  color:var(--muted); text-align:left; padding-bottom:.55rem;
+}
+th, td{text-align:left; padding:.5rem .7rem; border-bottom:1px solid var(--line-soft)}
+thead th{
+  font-family:var(--face-mono); font-weight:500; font-size:.68rem; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--muted); border-bottom:1px solid var(--line);
+}
+tbody td:first-child{font-family:var(--face-display); font-weight:600}
+td.n, th.n{text-align:right; font-family:var(--face-mono); font-variant-numeric:tabular-nums; font-weight:500}
+td.pl{font-family:var(--face-body); font-weight:400}
+tfoot td{
+  border-bottom:none; border-top:2px solid var(--ink); font-family:var(--face-display);
+  font-weight:600; padding-top:.6rem;
+}
+tfoot td.n{font-family:var(--face-mono); color:var(--accent)}
+
+.note-box{
+  background:var(--steel-wash); border-left:2px solid var(--steel); border-radius:0 4px 4px 0;
+  padding:.85rem 1rem; margin:.3rem 0 1.2rem; font-size:.93rem;
+}
+.note-box p{margin:0 0 .5rem}
+.note-box p:last-child{margin:0}
+.note-box strong{font-family:var(--face-display); color:var(--steel)}
+.note-box.warn{background:var(--accent-wash); border-left-color:var(--accent)}
+.note-box.warn strong{color:var(--accent)}
+
+.play{list-style:none; margin:.3rem 0 1.3rem; padding:0; display:flex; flex-direction:column; gap:0}
+.play li{
+  display:grid; grid-template-columns:2.4rem 1fr; gap:.9rem; align-items:baseline;
+  padding:.65rem 0; border-bottom:1px solid var(--line-soft);
+}
+.play li:last-child{border-bottom:none}
+.play .who{
+  font-family:var(--face-mono); font-size:.66rem; letter-spacing:.09em; text-transform:uppercase;
+  color:var(--muted); padding-top:.2em;
+}
+.play li.me .who{color:var(--accent)}
+.play .what{font-size:.94rem}
+.play .board{
+  display:block; margin-top:.3rem; font-family:var(--face-mono);
+  font-size:.74rem; color:var(--muted);
+}
+
+.rulings{list-style:none; margin:.3rem 0 0; padding:0; display:flex; flex-direction:column; gap:0}
+.rulings li{
+  display:grid; grid-template-columns:1fr; gap:.15rem;
+  padding:.6rem 0; border-bottom:1px solid var(--line-soft); font-size:.9rem;
+}
+.rulings li:last-child{border-bottom:none}
+.rulings b{font-family:var(--face-display); font-weight:600}
+.rulings span{color:var(--muted)}
+
+.qs{margin-top:3.5rem; border-top:2px solid var(--ink); padding-top:2rem}
+.qs > h2{
+  font-family:var(--face-display); font-weight:700; font-size:1.6rem; letter-spacing:-.02em;
+  margin:0 0 .5rem; text-wrap:balance;
+}
+.qs > p.lede{color:var(--muted); margin:0 0 1.6rem; font-size:.97rem}
+.qlist{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.75rem; counter-reset:q}
+.qlist li{
+  counter-increment:q; background:var(--surface); border:1px solid var(--line);
+  border-radius:5px; padding:.85rem 1rem .9rem 2.9rem; position:relative; font-size:.93rem;
+}
+.qlist li::before{
+  content:counter(q,decimal-leading-zero); position:absolute; left:.95rem; top:.95rem;
+  font-family:var(--face-mono); font-size:.7rem; font-weight:500; color:var(--accent);
+}
+.qlist b{font-family:var(--face-display); font-weight:600; display:block; margin-bottom:.15rem}
+.qlist .a{
+  display:block; margin-top:.5rem; padding-top:.5rem; border-top:1px dashed var(--line);
+  font-family:var(--face-mono); font-size:.76rem; line-height:1.55; color:var(--muted);
+}
+.qlist .a em{
+  font-style:normal; color:var(--steel); font-weight:600;
+  letter-spacing:.08em; text-transform:uppercase; font-size:.92em;
+}
+
+footer{
+  margin-top:3rem; padding-top:1.2rem; border-top:1px solid var(--line);
+  font-family:var(--face-mono); font-size:.72rem; color:var(--muted); letter-spacing:.02em;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="mast">
+  <p class="eyebrow">The rules, in full</p>
+  <h1>Kasino <em>/ for two</em></h1>
+  <p class="standfirst">The Norwegian trick&#8209;taking game, written out completely: what every card is worth in each place, how building locks you in, and where the eleven points go. Everything the game itself will not tell you.</p>
+  <ul class="facts">
+    <li><b>2</b> players</li>
+    <li><b>52</b> cards</li>
+    <li><b>6</b> deals</li>
+    <li><b>11</b> fixed points</li>
+    <li><b>+1</b> per clear</li>
+  </ul>
+</header>
+
+<section class="sec">
+  <h2><span class="s">§1</span> Card values</h2>
+  <p>Every card has a number. Most cards carry the same number wherever they are &mdash; but three of them change value depending on whether they are in your hand or lying on the board.</p>
+  <p>The principle underneath it, and this turns out to matter a great deal: <strong>a card is worth its hand value the moment you play it out of your hand</strong> &mdash; taking or building, it makes no difference. <strong>It is worth its board value once it is lying on the table.</strong></p>
+
+  <div class="tiles">
+    <div class="tile r">
+      <div class="rank">A</div>
+      <div class="split">
+        <div><span>In hand</span><b>14</b></div>
+        <div><span>On board</span><b>1</b></div>
+      </div>
+      <div class="note">All four aces. Worth 1 point each.</div>
+    </div>
+    <div class="tile">
+      <div class="rank">2&spades;</div>
+      <div class="split">
+        <div><span>In hand</span><b>15</b></div>
+        <div><span>On board</span><b>2</b></div>
+      </div>
+      <div class="note">Worth 1 point &mdash; and it is still a spade.</div>
+    </div>
+    <div class="tile r">
+      <div class="rank">10&diams;</div>
+      <div class="split">
+        <div><span>In hand</span><b>16</b></div>
+        <div><span>On board</span><b>10</b></div>
+      </div>
+      <div class="note">The big one. Worth 2 points.</div>
+    </div>
+  </div>
+
+  <div class="tbl-scroll">
+    <table>
+      <caption>Everything else &mdash; same value in hand and on the board</caption>
+      <thead><tr><th>Card</th><th class="n">Value</th><th>Card</th><th class="n">Value</th></tr></thead>
+      <tbody>
+        <tr><td>2 &ndash; 10</td><td class="n">face value</td><td>Queen</td><td class="n">12</td></tr>
+        <tr><td>Jack</td><td class="n">11</td><td>King</td><td class="n">13</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The ordinary 2&hearts;, 2&diams; and 2&clubs; are worth 2 everywhere, and the ordinary 10&spades;, 10&hearts;, 10&clubs; are worth 10 everywhere. Only 2&spades; and 10&diams; are special.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§2</span> The deal</h2>
+  <p>Cards go out two at a time, and the whole deck is used across six deals.</p>
+  <ol class="body">
+    <li><strong>First deal.</strong> Two to your opponent, two to you, two face up to the board &mdash; then the same again. Both players end with four cards, and four sit face up on the board.</li>
+    <li><strong>Deals two through six.</strong> Two to your opponent, two to you, then again. Four cards each. <em>Nothing new goes to the board</em> &mdash; after the opening, the board only ever gets cards that players put there.</li>
+  </ol>
+  <p>That is 12 cards on the first deal and 8 on each of the next five: <span class="eq">12 + (5 &times; 8) = 52</span>. The deck runs out exactly, with nothing left over.</p>
+  <p>A deal is played out completely &mdash; both hands empty &mdash; before the next one comes. The non&#8209;dealer leads every deal.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§3</span> A turn</h2>
+  <p>You play <strong>exactly one card from your hand</strong> every turn. There is no passing. Three things that card can do:</p>
+  <ol class="body">
+    <li><strong>Take</strong> &mdash; lift cards off the board (§4).</li>
+    <li><strong>Build</strong> &mdash; add it to the board to set up a value you collect later (§5).</li>
+    <li><strong>Drop</strong> &mdash; lay it face up on the board and take nothing (§6).</li>
+  </ol>
+  <p>All three are always a free choice, with one exception: <strong>you may not drop while you have a build standing</strong> (§5). Then you alternate until both hands are empty and the next deal comes.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§4</span> Taking</h2>
+  <p>Play a card and take every board card &mdash; and every <em>set</em> of board cards &mdash; adding up to your played card's hand value. One card can clear several sets at once.</p>
+  <ul class="body">
+    <li><span class="c">5</span> takes a lone <span class="c">5</span>.</li>
+    <li><span class="c">5</span> takes <span class="c red">2&hearts;</span> <span class="eq">+</span> <span class="c">3&clubs;</span> together.</li>
+    <li>A <span class="c">9</span> against a board of <span class="c">9&spades;</span>, <span class="c">4</span>+<span class="c">5</span> and <span class="c">6</span>+<span class="c">3</span> takes <em>all seven cards</em> &mdash; every matching set goes to you.</li>
+    <li><span class="c">A&clubs;</span> counts 14, so it takes <span class="c">K&spades;</span> <span class="eq">+</span> <span class="c red">A&diams;</span> <span class="eq">(13 + 1 = 14)</span>.</li>
+    <li><span class="c red">10&diams;</span> counts 16, so it takes <span class="c">Q&clubs;</span> <span class="eq">+</span> <span class="c">4&spades;</span> <span class="eq">(12 + 4 = 16)</span>.</li>
+  </ul>
+  <p>The card you played goes into your pile along with everything it took. Those cards are gone for the rest of the game &mdash; they matter again only at scoring.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§5</span> Building</h2>
+  <p>A build is a stack you make on the board that adds up to a number you are holding, so you can come back for it on a later turn.</p>
+  <p>Board has a <span class="c red">2&hearts;</span>. You hold <span class="c">3&clubs;</span> and <span class="c red">5&diams;</span>. Play the 3 onto the 2 and announce <strong>a build of five</strong>. Your opponent gets a turn, and then your 5 collects it. You may gather several loose board cards into one build &mdash; a <span class="c">2</span> played onto a loose <span class="c">3</span> and <span class="c">4</span> makes a build of nine.</p>
+
+  <h3>The six rules that govern builds</h3>
+  <ul class="body">
+    <li><strong>You must already hold the card that takes it &mdash; its <em>collector</em>.</strong> No building a five without a five in hand.</li>
+    <li><strong>The value is locked.</strong> Once it is a five it stays a five &mdash; it cannot be raised, lowered, or broken apart, and nobody can pick the <span class="c red">2&hearts;</span> back out of it with a 2.</li>
+    <li><strong>A build can be several lots of the same number.</strong> A second <span class="c">5&spades;</span> laid on the five&#8209;build makes a <em>multiple build</em>: two lots both worth five, still collected by a single 5. A <span class="c">3</span> laid on a loose <span class="c">2</span> makes another five just as well. This works from scratch too &mdash; a <span class="c">3</span> played onto a loose <span class="c">9</span> while a <span class="c red">Q</span> sits there builds twelve in two lots at once, and one queen collects the whole thing.</li>
+    <li><strong>One build at a time, one each.</strong> While yours is standing you cannot start a second &mdash; though your opponent may have one of their own out at the same time.</li>
+    <li><strong>No dropping while you have a build.</strong> Your turn must be a take or an addition to the build. You may take at some other value and leave your build standing &mdash; but if nothing else is available, you take your own build.</li>
+    <li><strong>The collector is spoken for.</strong> While your build stands, that card may not be spent on <em>anything</em> else &mdash; not another take, not adding to somebody else's build. Use a different card for those. Otherwise you could play away your only 5 and be left owning a build you can neither collect nor drop, which is a position with no legal move at all.</li>
+  </ul>
+
+  <p>Your opponent <em>may</em> take your build, and may even add to it &mdash; but in practice they will do neither. Building announces that you are holding that value, so they know you can take anything they put there. Adding a five to your five&#8209;build just hands you their five.</p>
+
+  <h3>Building with the special cards</h3>
+  <p>This is where the hand&#8209;value rule bites. A special card played from your hand into a build contributes <strong>14, 15 or 16</strong> &mdash; not its face value. Playing <span class="c">2&spades;</span> onto a board <span class="c">3</span> does not make a build of five; it makes 18, which nothing can collect, so the play is simply illegal.</p>
+  <p>If you want the 2&spades; to count as a 2 in a build, you have to <strong>drop it first</strong> and build with it on a later turn, once it is lying on the board. Which of course means offering it up in the meantime.</p>
+  <p>None of which stops you building high with ordinary cards. A build is a sum, so 14, 15 and 16 are reached the same way as any other number: a <span class="c">J</span> onto a loose <span class="c">4</span> makes fifteen for your 2&spades;, a <span class="c">K</span> onto a <span class="c">3</span> makes sixteen for your 10&diams;, a <span class="c">9</span> onto a <span class="c">5</span> makes fourteen for an ace. What a high build needs is the <em>collector</em> in your hand &mdash; not any particular kind of card in the build.</p>
+  <p>What the special cards do differently is carry 14, 15 or 16 on their own, which lets them reach the top of the range with a single small board card:</p>
+  <div class="tbl-scroll">
+    <table>
+      <caption>Builds made by playing a special card out of your hand</caption>
+      <thead><tr><th>Play from hand</th><th>Onto board</th><th class="n">Build</th><th>Collected by</th></tr></thead>
+      <tbody>
+        <tr><td>A <span class="eq">(14)</span></td><td class="pl">an ace <span class="eq">(1)</span></td><td class="n">15</td><td class="pl">2&spades;</td></tr>
+        <tr><td>A <span class="eq">(14)</span></td><td class="pl">any 2, including 2&spades; <span class="eq">(2)</span></td><td class="n">16</td><td class="pl">10&diams;</td></tr>
+        <tr><td>2&spades; <span class="eq">(15)</span></td><td class="pl">an ace <span class="eq">(1)</span></td><td class="n">16</td><td class="pl">10&diams;</td></tr>
+        <tr><td>10&diams; <span class="eq">(16)</span></td><td class="pl">&mdash;</td><td class="n">&mdash;</td><td class="pl">nothing &mdash; 16 is the ceiling</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>That is the complete list &mdash; the 10&diams; can never be built with at all, only taken with, because 16 is the ceiling and it is already sitting on it.</p>
+  <p>However you get there, a high build is the safest thing on the board: only the 2&spades; collects a 15 and only the 10&diams; collects a 16 &mdash; one single card each in the whole deck.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§6</span> Dropping</h2>
+  <p>Lay a card face up on the board and your turn is over. It becomes a loose board card like any other, available to either player. Dropping is not a last resort &mdash; it is a normal, often strong choice, and you may do it with a take sitting right in front of you. The one restriction is §5: never while you have a build standing.</p>
+  <div class="note-box warn">
+    <p><strong>The special cards lose their power the moment they land.</strong> A dropped <span class="c red">10&diams;</span> is just a 10 on the board &mdash; any ordinary 10 sweeps it up, and two points with it. A dropped ace is a 1. But dropping them is also the only way to get them into a build cheaply, so the whole tension of the game lives here.</p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§7</span> Clearing the board</h2>
+  <p>If a play takes <strong>every card on the board</strong>, leaving it completely empty, you score <strong>one point</strong> for the clear. Your opponent then has no choice but to drop, because there is nothing left to take or build on.</p>
+  <p>There is no limit &mdash; a clear scores every time it happens, and they stack up over a game.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§8</span> Ending the game</h2>
+  <p>The game ends when the sixth deal has been played out and both hands are empty. Then:</p>
+  <ul class="body">
+    <li>Any cards still sitting on the board go to <strong>whoever made the last take</strong>.</li>
+    <li>That same player scores the <strong>final trick</strong>, worth one point.</li>
+  </ul>
+  <p>Those leftovers are not a clear &mdash; they are just swept up. But if the last play of the game is a genuine take that empties the board, it scores <strong>both</strong>: the clear and the final trick, two points.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§9</span> Scoring</h2>
+  <div class="tbl-scroll">
+    <table>
+      <caption>What is on the table each game</caption>
+      <thead><tr><th>Source</th><th>How you get it</th><th class="n">Points</th></tr></thead>
+      <tbody>
+        <tr><td>10&diams;</td><td class="pl">Take it in a trick</td><td class="n">2</td></tr>
+        <tr><td>2&spades;</td><td class="pl">Take it in a trick</td><td class="n">1</td></tr>
+        <tr><td>Aces</td><td class="pl">Take them &mdash; 1 point each, all four</td><td class="n">4</td></tr>
+        <tr><td>Most spades</td><td class="pl">7 or more of the 13</td><td class="n">2</td></tr>
+        <tr><td>Most cards</td><td class="pl">27 or more of the 52</td><td class="n">1</td></tr>
+        <tr><td>Final trick</td><td class="pl">Make the last take of the game</td><td class="n">1</td></tr>
+        <tr><td>Clearing</td><td class="pl">Empty the board &mdash; each time</td><td class="n">+1</td></tr>
+      </tbody>
+      <tfoot><tr><td colspan="2">Fixed points per game</td><td class="n">11</td></tr></tfoot>
+    </table>
+  </div>
+  <p>Eleven points are handed out every game, plus however many clears happen. Ties award nothing to anybody &mdash; but since there are 13 spades, <strong>the spade majority can never tie</strong>. Somebody always has seven. Only <em>most cards</em> can end deadlocked, at 26&ndash;26, and then that single point simply vanishes.</p>
+  <p>Note that the 2&spades; is doing double duty: its own point, <em>and</em> a spade toward the two&#8209;point majority.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§10</span> Games and matches</h2>
+  <ul class="body">
+    <li><strong>One run through the deck is one complete game.</strong> Six deals, then score.</li>
+    <li><strong>The dealer is fixed for the whole game.</strong> The non&#8209;dealer leads, and leads every deal &mdash; the lead does not pass back and forth between deals.</li>
+    <li><strong>A match is two games</strong>, with the deal alternating, so each player deals once.</li>
+    <li><strong>The match is decided on total points across both games.</strong> Games won is tracked and shown alongside, so you can see how the two games went &mdash; but the total is what settles it.</li>
+  </ul>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§11</span> A hand played out</h2>
+
+  <h3>Setting up a build</h3>
+  <p class="eq">Board: 2&hearts; &middot; 7&clubs; &middot; K&spades; &nbsp;|&nbsp; Your hand: 3&clubs; &middot; 5&diams; &middot; 5&spades; &middot; 9&hearts;</p>
+  <ol class="play">
+    <li class="me"><span class="who">You</span><span class="what">Play <span class="c">3&clubs;</span> onto the <span class="c red">2&hearts;</span> &mdash; a build of five. Legal because you hold a 5. (You hold two.)
+      <span class="board">Board: [2&hearts;+3&clubs;]=5 &middot; 7&clubs; &middot; K&spades;</span></span></li>
+    <li><span class="who">Opp</span><span class="what">No 5, nothing to take. Drops <span class="c">6&clubs;</span>.
+      <span class="board">Board: [2&hearts;+3&clubs;]=5 &middot; 7&clubs; &middot; K&spades; &middot; 6&clubs;</span></span></li>
+    <li class="me"><span class="who">You</span><span class="what">Rather than collect, pile on: <span class="c">5&spades;</span> onto the build, making it a multiple build of five. Note you could <em>not</em> have dropped the 9&hearts; here &mdash; a build was standing.
+      <span class="board">Board: [2&hearts;+3&clubs;]=5 &amp; [5&spades;]=5 &middot; 7&clubs; &middot; K&spades; &middot; 6&clubs;</span></span></li>
+    <li><span class="who">Opp</span><span class="what">Still no 5. Drops <span class="c red">J&diams;</span>.</span></li>
+    <li class="me"><span class="who">You</span><span class="what">Play <span class="c red">5&diams;</span> and take the whole build &mdash; <span class="c red">2&hearts;</span>, <span class="c">3&clubs;</span>, <span class="c">5&spades;</span> &mdash; four cards into your pile for one card played.</span></li>
+  </ol>
+
+  <h3>Why the ace is strange</h3>
+  <p class="eq">Board: K&spades; &middot; A&diams; &middot; 4&hearts; &nbsp;|&nbsp; Your hand: A&clubs;</p>
+  <p>Your <span class="c">A&clubs;</span> counts 14, so it takes <span class="c">K&spades;</span> <span class="eq">+</span> <span class="c red">A&diams;</span> &mdash; two aces and a spade in a single play.</p>
+  <p>But notice what it cannot do: it cannot take the <span class="c red">A&diams;</span> on its own, because that card is worth 1 on the board while your ace is worth 14. <strong>An ace in hand can never take a single card</strong> &mdash; nothing on the board is ever worth 14. It only ever works in combination.</p>
+
+  <h3>The high build</h3>
+  <p class="eq">Board: 2&clubs; &nbsp;|&nbsp; Your hand: A&hearts; &middot; 10&diams;</p>
+  <p>Play <span class="c red">A&hearts;</span> onto the <span class="c">2&clubs;</span>. The ace counts 14 as it leaves your hand, so this is a <strong>build of 16</strong> &mdash; and the only card in the deck that collects a 16 is the <span class="c red">10&diams;</span> sitting in your hand. Your opponent cannot touch it.</p>
+  <p>The special card is not what makes this work, though &mdash; only what makes it cheap. A <span class="c">K</span> onto a loose <span class="c">3</span> builds the same untouchable 16, and a <span class="c">J</span> onto a <span class="c">4</span> builds a 15 that nothing but the 2&spades; can ever take.</p>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§12</span> Consequences worth knowing</h2>
+  <p>Not extra rules &mdash; things that fall out of the ones above, and that will shape how the game actually plays.</p>
+  <ul class="body">
+    <li><strong>An ace in hand always needs a combination.</strong> The cheapest is a King plus an ace on the board.</li>
+    <li><strong>10&diams; in hand cannot take an ordinary 10</strong> &mdash; it counts 16, the board 10 counts 10. But an ordinary 10 in hand takes the 10&diams; straight off the board. The special cards are strong to hold and weak to lose.</li>
+    <li><strong>A build is a commitment.</strong> You cannot start another, you cannot drop, and the collector is frozen in your hand until you spend it on the build. One build can tie up most of your options.</li>
+    <li><strong>Building is an announcement.</strong> The moment you build a five, your opponent knows you hold a five. That is real information given away.</li>
+    <li><strong>Spade majority is 7 of 13 and can never tie.</strong> Two points are awarded every single game.</li>
+    <li><strong>Card majority needs 27 of 52</strong> and can tie at 26&ndash;26, in which case nobody scores it.</li>
+    <li><strong>A high build is close to unstealable.</strong> One card in the deck collects a 15, one collects a 16. A 14 is looser, with four aces out there. Any cards can make these builds &mdash; you just need the collector in hand.</li>
+    <li><strong>The board only grows from play.</strong> After the opening four, every board card is there because somebody dropped it or built with it.</li>
+  </ul>
+</section>
+
+<section class="sec">
+  <h2><span class="s">§13</span> The fiddly bits, at a glance</h2>
+  <ul class="rulings">
+    <li><b>Multiple takes</b><span>One card takes every matching set on the board at once.</span></li>
+    <li><b>Voluntary dropping</b><span>Always allowed, and often the right play.</span></li>
+    <li><b>Building across cards</b><span>You may gather several loose board cards into one build.</span></li>
+    <li><b>Adding to an opponent's build</b><span>Legal, but nobody does it &mdash; it just gives them your card.</span></li>
+    <li><b>One build at a time, one per player</b><span>Never drop while it stands, and never spend its collector on any other play.</span></li>
+    <li><b>Multiple builds</b><span>One play can make several lots of the same number &mdash; 3+9 and a loose queen are both twelve.</span></li>
+    <li><b>Special cards in a build</b><span>They contribute 14/15/16 as they leave your hand. Drop first to use the face value.</span></li>
+    <li><b>Building to 14, 15, 16</b><span>Allowed, from any combination of cards &mdash; collected by the ace, 2&spades; and 10&diams;.</span></li>
+    <li><b>Build plus loose card</b><span>One card takes both.</span></li>
+    <li><b>Clear on the last play</b><span>Scores the clear and the final trick, both.</span></li>
+    <li><b>Ties</b><span>Nobody scores the category.</span></li>
+    <li><b>Game length</b><span>One run through the deck.</span></li>
+    <li><b>Dealing</b><span>Non&#8209;dealer leads; dealer fixed within a game; matches are two games, deal alternating.</span></li>
+    <li><b>Match scoring</b><span>Total points across both games decides it, with games won displayed alongside.</span></li>
+  </ul>
+</section>
+
+<section class="qs">
+  <h2>That is the whole game</h2>
+  <p class="lede">Fifteen rulings, no loose ends. Everything above is what actually gets played.</p>
+  <div class="note-box">
+    <p><strong>The shape of it.</strong> Six deals, 52 cards, eleven points guaranteed plus whatever the clears add. Two of those points &mdash; the spade majority &mdash; are awarded every single game, since thirteen spades cannot split evenly. The rest turns on three cards: the 10&diams;, the 2&spades;, and four aces that can only ever be taken in combination.</p>
+  </div>
+</section>
+
+<footer>Kasino &mdash; the rules in full &middot; <a href="./" style="color:var(--accent)">play the game</a></footer>
+
+</div>
+</body>
+</html>
