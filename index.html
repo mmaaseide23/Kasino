@@ -118,7 +118,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
   font-weight:600;font-size:.68rem;letter-spacing:0}
 .build-piles{display:flex;gap:.3rem}
 .pile{display:flex}
-.pile .card+.card{margin-left:-42px}
+.pile .card+.card{margin-left:-26px}
 
 .opts{display:flex;flex-direction:column;gap:.55rem;background:var(--surface);border:1px solid var(--line);
   border-radius:8px;padding:.65rem .75rem;box-shadow:var(--shadow)}
@@ -199,14 +199,15 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
   box-shadow:0 16px 34px rgba(0,0,0,.4)!important;transition:none}
 .flyer.build{background:var(--felt);border-style:solid;border-color:var(--felt-ink)}
 .spot{display:flex;align-items:center;gap:.85rem;background:var(--surface);
-  border:1px solid var(--accent);border-left-width:3px;border-radius:8px;padding:.6rem .8rem;
-  box-shadow:var(--shadow);animation:spotIn .28s ease}
-.spot[hidden]{display:none}
+  border:1px solid var(--line);border-left:3px solid var(--line);border-radius:8px;
+  padding:.6rem .8rem;box-shadow:var(--shadow);min-height:3.5rem;opacity:.62;
+  transition:opacity .4s ease,border-color .4s ease,background-color .4s ease}
+.spot.on{opacity:1;border-color:var(--accent);border-left-color:var(--accent);
+  background:var(--surface)}
 .spot-txt{display:flex;flex-direction:column;gap:.1rem;min-width:0}
 .spot-txt b{font-size:.98rem;font-weight:600;letter-spacing:-.01em}
 .spot-txt span{font-family:var(--mono);font-size:.74rem;color:var(--muted);line-height:1.5;
   word-break:break-word}
-@keyframes spotIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @keyframes tgtPulse{0%,100%{box-shadow:0 0 0 0 var(--accent-wash)}
   50%{box-shadow:0 0 0 8px var(--accent-wash)}}
 .card.tgt,.build.tgt{outline:2px solid var(--accent);outline-offset:2px;
@@ -216,7 +217,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
 @keyframes landing{from{opacity:0;transform:translateY(-24px) scale(.9)}to{opacity:1;transform:none}}
 .card.landing,.build.landing{animation:landing .45s ease}
 
-@media(max-width:560px){:root{--cw:50px;--ch:72px}.pile .card+.card{margin-left:-34px}}
+@media(max-width:560px){:root{--cw:50px;--ch:72px}.pile .card+.card{margin-left:-21px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -241,7 +242,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
       <div class="hand" id="top-hand"></div>
     </section>
 
-    <div class="spot" id="spot" hidden>
+    <div class="spot" id="spot">
       <div class="spot-txt"><b id="spot-who"></b><span id="spot-act"></span></div>
     </div>
 
@@ -769,14 +770,18 @@ function startMatch(mode,level){
      st:newGame(1,(Math.random()*1e9)|0)};
   M.viewer=mode==='ai'?0:M.st.turn;
   $('b-level').hidden=mode!=='ai';
-  seqToken++;busy=false;resetPick();hideSpot();clearFly();closeVeil();render();maybeAI();
+  seqToken++;busy=false;resetPick();clearFly();closeVeil();
+  spotReset(M.names[M.st.turn]+' leads off','deal 1 of 6');
+  render();maybeAI();
 }
 function nextGame(){
   clearTimers();
   M.game++;M.dealer=1-M.dealer;
   M.st=newGame(M.dealer,(Math.random()*1e9)|0);
   M.viewer=M.mode==='ai'?0:M.st.turn;
-  seqToken++;busy=false;resetPick();hideSpot();clearFly();closeVeil();render();maybeAI();
+  seqToken++;busy=false;resetPick();clearFly();closeVeil();
+  spotReset(M.names[M.st.turn]+' leads off','deal 1 of 6');
+  render();maybeAI();
 }
 function resetPick(){sel=null;picked=[];msg='';msgBad=false}
 
@@ -935,8 +940,12 @@ function feltEls(){return [].slice.call(document.querySelectorAll('#felt [data-i
 function elsFor(idxs){return feltEls().filter(e=>idxs.indexOf(+e.dataset.idx)>=0)}
 
 function spotOn(who,act){$('spot-who').textContent=who;$('spot-act').textContent=act||'';
-  $('spot').hidden=false}
-function hideSpot(){$('spot').hidden=true}
+  $('spot').classList.add('on')}
+/* The last play stays on screen, dimmed, until the next one replaces it — nothing
+   appears or vanishes, so the page never jumps. */
+function hideSpot(){$('spot').classList.remove('on')}
+function spotReset(txt,sub){$('spot-who').textContent=txt||'';
+  $('spot-act').textContent=sub||'';$('spot').classList.remove('on')}
 function clearFly(){$('fly').textContent=''}
 
 /* A free-floating copy of something, pinned exactly where the original sits. */
@@ -1014,11 +1023,16 @@ function moveWords(st,p,mv){
     const builds=mv.idxs.filter(i=>st.board[i].kind==='build');
     const loose=mv.idxs.filter(i=>st.board[i].kind==='card');
     const lots=partitionInto(loose.map(i=>boardValue(st.board[i].card)),V)||[];
-    const parts=builds.map(i=>'the '+st.board[i].value+' build')
+    // every lot is a set of cards adding up to the played card, so name them all
+    const parts=builds.map(i=>itemCards(st.board[i]).map(cardName).join(' + '))
       .concat(lots.map(g=>g.map(k=>cardName(st.board[loose[k]].card)).join(' + ')));
-    let n=0;for(const i of mv.idxs)n+=itemCards(st.board[i]).length;
-    const tail=' '+n+' with '+cardName(c);
-    return {v3:'takes'+tail,v2:'take'+tail,sub:parts.join('     ')};
+    let n=0,pts=0;
+    for(const i of mv.idxs)for(const x of itemCards(st.board[i])){n++;pts+=cardPoints(x)}
+    const bits=[n+(n===1?' card':' cards')];
+    if(pts)bits.push(pts+(pts===1?' point':' points'));
+    if(mv.clears)bits.push('clears the table');
+    const tail=' '+parts.join('   ·   ')+' with '+cardName(c);
+    return {v3:'takes'+tail,v2:'take'+tail,sub:bits.join('   ·   ')};
   }
   if(mv.type==='build'){
     const tail=' '+mv.value+' with '+cardName(c);
@@ -1059,7 +1073,10 @@ function playMove(p,mv){
     const flyer=spawnCard(card,from);
     if(src)src.style.visibility='hidden';
     const t=targetCentre(idxs);
-    return glide(flyer,t.cx,t.cy,P.travel).then(()=>{
+    // offset down and across so what it lands on stays readable underneath
+    const fr=flyer.getBoundingClientRect();
+    const ox=idxs.length?fr.width*0.30:0, oy=idxs.length?fr.height*0.32:0;
+    return glide(flyer,t.cx+ox,t.cy+oy,P.travel).then(()=>{
       if(!alive())return;
       // 3. the lot is taken away, or settles as a build
       if(mv.type!=='capture')return wait(P.settle);
