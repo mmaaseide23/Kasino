@@ -137,6 +137,11 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
   height:2.6rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;
   -webkit-box-orient:vertical;overflow:hidden}
 .hint.bad{color:var(--accent)}
+.hint.choice{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;overflow:hidden}
+.hint .mini{font-family:var(--disp);font-size:.78rem;font-weight:600;color:var(--ink);
+  background:var(--raise);border:1px solid var(--accent);border-radius:5px;
+  padding:.22rem .6rem;cursor:pointer;line-height:1.2}
+.hint .mini:hover{background:var(--accent-wash)}
 
 .rail{display:flex;flex-direction:column;gap:.7rem}
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:.65rem .75rem;
@@ -448,19 +453,23 @@ function tryBuild(st,p,card,idxs){
   const mine=ownBuildIdx(st,p);
   if(mine>=0)return {why:'Your build of '+st.board[mine].value+
     ' is already standing. Only one build at a time.'};
-  // every total still in hand, largest first — fewest piles is usually what was meant
+  // Every total this could make, largest first. Playing a 3 onto a 3 can be one build
+  // of six or a pair of threes — when more than one reading is legal, the player says
+  // which. The played card may stand as its own lot: that is how a jack pairs onto
+  // an 8 and a 3.
   const held=[];
   for(const c of st.hands[p])if(c.id!==card.id){const v=handValue(c);if(v<=MAXV&&held.indexOf(v)<0)held.push(v)}
   held.sort((a,b)=>b-a);
+  const found=[];
   for(const t of held){
     if(S%t)continue;
     const lots=partitionInto(vals,t);
     if(!lots)continue;
-    // your card has to go on top of something, not sit on the table by itself
-    const own=lots.find(g=>g.indexOf(0)>=0);
-    if(!own||own.length<2)continue;
-    return {move:{type:'build',cardId:card.id,idxs:loose.slice(),value:t,piles:lots.map(toPiles)}};
+    found.push({value:t,nLots:lots.length,
+      move:{type:'build',cardId:card.id,idxs:loose.slice(),value:t,piles:lots.map(toPiles)}});
   }
+  if(found.length===1)return {move:found[0].move};
+  if(found.length>1)return {choices:found};
   if(S>MAXV)return {why:'That comes to '+S+
     ', and it does not split into equal lots of anything you are holding.'};
   return {why:'That makes '+S+', but you are not holding a '+S+' to take it with.'};
@@ -506,11 +515,14 @@ function buildOptions(st,p,card,ix){
   for(const t of holds){
     if(t>MAXV)continue;
     const need=t-H;
-    if(need<1)continue;                      // your card must land on something
-    const subs=ix.get(need);if(!subs)continue;
+    if(need<0)continue;
+    // need===0 is a pairing: the played card stands as its own lot beside a board
+    // lot of the same value (a jack laid on an 8 and a 3 makes two elevens)
+    const subs=ix.get(need===0?H:need);if(!subs)continue;
     for(const g of subs){
       let pts=0;for(const i of g)pts+=cardPoints(st.board[i].card);
-      out.push({type:'build',cardId:card.id,idxs:g.slice(),value:t,pts,piles:[[-1].concat(g)]});
+      out.push({type:'build',cardId:card.id,idxs:g.slice(),value:t,pts,
+        piles:need===0?[[-1],g.slice()]:[[-1].concat(g)]});
       const extras=ix.get(t);                // a second lot of the same value, if one is there
       if(extras)for(const e of extras){
         if(e.some(i=>g.indexOf(i)>=0))continue;
@@ -767,7 +779,7 @@ const GAMES=2;
    the card comes out, what it touches lights up, then the table settles. */
 const PACE={calm: {think:600,hold:1500,travel:560,settle:520,collect:780},
             brisk:{think:300,hold:700, travel:300,settle:260,collect:400}};
-let M=null,sel=null,picked=[],busy=false,veilKind=null,msg='',msgBad=false,timers=[];
+let M=null,sel=null,picked=[],busy=false,veilKind=null,msg='',msgBad=false,choice=null,timers=[];
 
 function later(fn,ms){const t=setTimeout(fn,ms);timers.push(t);return t}
 function clearTimers(){timers.forEach(clearTimeout);timers=[]}
@@ -792,7 +804,7 @@ function nextGame(){
   spotReset(M.names[M.st.turn]+' leads off','deal 1 of 6');
   render();maybeAI();
 }
-function resetPick(){sel=null;picked=[];msg='';msgBad=false}
+function resetPick(){sel=null;picked=[];msg='';msgBad=false;choice=null}
 
 /* ============================ rendering ============================ */
 function cardEl(c,o){
@@ -881,8 +893,24 @@ function renderActs(){
     if(mine>=0)$('opt-sub').textContent='your build of '+st.board[mine].value+' is standing';
   }
   const h=$('hint');
-  h.classList.toggle('bad',msgBad);
-  if(msg)h.textContent=msg;
+  h.classList.toggle('bad',msgBad&&!choice);
+  h.classList.toggle('choice',!!choice&&live);
+  h.textContent='';
+  if(choice&&live){
+    const q=document.createElement('span');q.textContent='That can be more than one thing:';
+    h.appendChild(q);
+    choice.forEach(ch=>{
+      const b=document.createElement('button');b.type='button';b.className='mini';
+      b.textContent=ch.nLots===1?'One build of '+ch.value
+        :ch.nLots+' lots of '+ch.value+' (take with a '+ch.value+')';
+      b.addEventListener('click',()=>{
+        if(busy||!M||M.st.turn!==M.viewer||M.st.over)return;
+        const mv=ch.move;resetPick();playMove(M.viewer,mv);
+      });
+      h.appendChild(b);
+    });
+  }
+  else if(msg)h.textContent=msg;
   else if(st.over||!live)h.textContent='';
   else if(!sel)h.textContent='Pick a card from your hand, then pick what you want on the table.';
   else h.textContent='Pick table cards, then Take or Build. Or Drop to lay the card down.';
@@ -1071,9 +1099,12 @@ function moveWords(st,p,mv){
     return {v3:'takes'+tail,v2:'take'+tail,sub:bits.join('   ·   ')};
   }
   if(mv.type==='build'){
-    const tail=' '+mv.value+' with '+cardName(c);
-    return {v3:'builds'+tail,v2:'build'+tail,
-      sub:mv.idxs.map(i=>cardName(st.board[i].card)).join(' + ')+' → '+mv.value};
+    const name=i=>i===-1?cardName(c):cardName(st.board[i].card);
+    const lots=mv.piles||[[-1].concat(mv.idxs)];
+    const tail=(lots.length>1?mv.value+'s':mv.value)+' with '+cardName(c);
+    return {v3:'builds '+tail,v2:'build '+tail,
+      sub:lots.map(g=>g.map(name).join(' + ')).join('   ·   ')+' → '+
+        (lots.length>1?lots.length+' lots of '+mv.value:mv.value)};
   }
   if(mv.type==='add'){
     const extra=(mv.looseIdxs||[]).map(i=>cardName(st.board[i].card));
@@ -1151,11 +1182,11 @@ function seatCentreRect(p){
 }
 
 /* ============================ interaction ============================ */
-function selectCard(id){sel=sel===id?null:id;msg='';msgBad=false;render()}
+function selectCard(id){sel=sel===id?null:id;msg='';msgBad=false;choice=null;render()}
 function togglePick(i){
   const k=picked.indexOf(i);
   if(k>=0)picked.splice(k,1);else picked.push(i);
-  msg='';msgBad=false;render();
+  msg='';msgBad=false;choice=null;render();
 }
 function commit(p,mv){apply(M.st,p,mv);render()}
 function advance(){
@@ -1169,8 +1200,10 @@ function attempt(fn){
   const st=M.st;
   if(!sel||st.turn!==M.viewer||st.over||busy)return;
   const card=handCard(st,M.viewer,sel);
+  choice=null;
   const r=fn(st,M.viewer,card,picked.slice().sort((a,b)=>a-b));
   if(r.why){msg=r.why;msgBad=true;render();return}
+  if(r.choices){choice=r.choices;msg='';msgBad=false;render();return}
   const mv=r.move;
   resetPick();
   playMove(M.viewer,mv);
