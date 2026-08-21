@@ -22,7 +22,7 @@
   --disp:"Familjen Grotesk","Helvetica Neue",Arial,sans-serif;
   --body:"Literata",Georgia,serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
-  --cw:60px; --ch:86px;
+  --cw:60px; --ch:86px; --band:4.4rem;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -81,8 +81,10 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
 .seat.active .seat-label .dot{background:var(--accent);box-shadow:0 0 0 3px var(--accent-wash)}
 .hand{display:flex;gap:.3rem;flex-wrap:wrap;align-items:flex-end;min-height:var(--ch)}
 
-.felt{background:var(--felt);border:1px solid var(--felt-edge);border-radius:10px;padding:.8rem;
-  min-height:calc(var(--ch) + 2.6rem);display:flex;flex-wrap:wrap;gap:.45rem;align-content:flex-start}
+.felt{background:var(--felt);border:1px solid var(--felt-edge);border-radius:10px;
+  padding:calc(var(--band) + 1.15rem) .8rem .8rem;
+  min-height:calc(var(--ch)*2 + var(--band) + 2.4rem);
+  display:flex;flex-wrap:wrap;gap:.45rem;align-content:flex-start}
 .felt-empty{font-family:var(--mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;
   color:var(--felt-ink);opacity:.7;margin:auto}
 
@@ -131,7 +133,9 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
 .act:hover{border-color:var(--accent);background:var(--accent-wash);color:var(--accent)}
 .act[disabled]{opacity:.4;cursor:not-allowed}
 .act[disabled]:hover{border-color:var(--line);background:var(--raise);color:inherit}
-.hint{font-family:var(--body);font-size:.85rem;color:var(--muted);line-height:1.45;min-height:1.25rem}
+.hint{font-family:var(--body);font-size:.85rem;color:var(--muted);line-height:1.45;
+  height:2.6rem;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden}
 .hint.bad{color:var(--accent)}
 
 .rail{display:flex;flex-direction:column;gap:.7rem}
@@ -198,26 +202,30 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
 .flyer{position:fixed!important;margin:0!important;z-index:31;
   box-shadow:0 16px 34px rgba(0,0,0,.4)!important;transition:none}
 .flyer.build{background:var(--felt);border-style:solid;border-color:var(--felt-ink)}
-.spot{display:flex;align-items:center;gap:.85rem;background:var(--surface);
+/* Pinned over the table on its own layer. Its height never changes, however long the
+   text, so nothing below it can ever be pushed around. */
+.tablearea{position:relative}
+.spot{position:absolute;top:.55rem;left:.55rem;right:.55rem;height:var(--band);
+  display:flex;align-items:center;gap:.85rem;background:var(--surface);
   border:1px solid var(--line);border-left:3px solid var(--line);border-radius:8px;
-  padding:.6rem .8rem;box-shadow:var(--shadow);min-height:3.5rem;opacity:.62;
-  transition:opacity .4s ease,border-color .4s ease,background-color .4s ease}
+  padding:.55rem .8rem;box-shadow:var(--shadow);overflow:hidden;z-index:2;opacity:.62;
+  transition:opacity .45s ease,border-color .45s ease}
 .spot.on{opacity:1;border-color:var(--accent);border-left-color:var(--accent);
   background:var(--surface)}
 .spot-txt{display:flex;flex-direction:column;gap:.1rem;min-width:0}
-.spot-txt b{font-size:.98rem;font-weight:600;letter-spacing:-.01em}
-.spot-txt span{font-family:var(--mono);font-size:.74rem;color:var(--muted);line-height:1.5;
-  word-break:break-word}
+.spot-txt b{font-size:.95rem;font-weight:600;letter-spacing:-.01em;line-height:1.3;
+  display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden}
+.spot-txt span{font-family:var(--mono);font-size:.72rem;color:var(--muted);line-height:1.45;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @keyframes tgtPulse{0%,100%{box-shadow:0 0 0 0 var(--accent-wash)}
   50%{box-shadow:0 0 0 8px var(--accent-wash)}}
 .card.tgt,.build.tgt{outline:2px solid var(--accent);outline-offset:2px;
   animation:tgtPulse 1.05s ease-in-out infinite}
 @keyframes away{to{opacity:0;transform:scale(.72) translateY(-26px)}}
 .card.leaving,.build.leaving{animation:away .5s ease forwards;pointer-events:none}
-@keyframes landing{from{opacity:0;transform:translateY(-24px) scale(.9)}to{opacity:1;transform:none}}
-.card.landing,.build.landing{animation:landing .45s ease}
 
-@media(max-width:560px){:root{--cw:50px;--ch:72px}.pile .card+.card{margin-left:-21px}}
+@media(max-width:560px){:root{--cw:50px;--ch:72px;--band:5.3rem}.pile .card+.card{margin-left:-21px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -242,11 +250,12 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--accent);ou
       <div class="hand" id="top-hand"></div>
     </section>
 
-    <div class="spot" id="spot">
-      <div class="spot-txt"><b id="spot-who"></b><span id="spot-act"></span></div>
+    <div class="tablearea">
+      <div class="spot" id="spot">
+        <div class="spot-txt"><b id="spot-who"></b><span id="spot-act"></span></div>
+      </div>
+      <div class="felt" id="felt"></div>
     </div>
-
-    <div class="felt" id="felt"></div>
 
     <div class="opts">
       <div class="opts-head"><span id="opt-title">Your turn</span><span class="grow"></span>
@@ -758,7 +767,7 @@ const GAMES=2;
    the card comes out, what it touches lights up, then the table settles. */
 const PACE={calm: {think:600,hold:1500,travel:560,settle:520,collect:780},
             brisk:{think:300,hold:700, travel:300,settle:260,collect:400}};
-let M=null,sel=null,picked=[],busy=false,veilKind=null,msg='',msgBad=false,landedId=null,timers=[];
+let M=null,sel=null,picked=[],busy=false,veilKind=null,msg='',msgBad=false,timers=[];
 
 function later(fn,ms){const t=setTimeout(fn,ms);timers.push(t);return t}
 function clearTimers(){timers.forEach(clearTimeout);timers=[]}
@@ -797,6 +806,7 @@ function cardEl(c,o){
   b.children[2].textContent=SUIT_CH[c.s];
   b.children[3].textContent=o.val;
   b.setAttribute('aria-label',cardName(c)+', worth '+o.val);
+  b.dataset.cid=c.id;
   if(o.onClick){b.classList.add('pick');b.addEventListener('click',o.onClick)}else b.tabIndex=-1;
   return b;
 }
@@ -810,7 +820,7 @@ function renderFelt(){
     e.textContent='board is empty';f.appendChild(e);return;
   }
   st.board.forEach((it,i)=>{
-    const on=picked.indexOf(i)>=0,fresh=it.id===landedId?' landing':'';
+    const on=picked.indexOf(i)>=0,fresh='';
     if(it.kind==='card'){
       const el=cardEl(it.card,{val:boardValue(it.card),cls:(on?'on':'')+fresh,
         onClick:live?()=>togglePick(i):null});
@@ -939,6 +949,32 @@ function centreOf(el){const r=el.getBoundingClientRect();
 function feltEls(){return [].slice.call(document.querySelectorAll('#felt [data-idx]'))}
 function elsFor(idxs){return feltEls().filter(e=>idxs.indexOf(+e.dataset.idx)>=0)}
 
+/* Where every card on the table is at this instant, keyed by the card itself. */
+function cardRects(){
+  const rects=new Map(),els=new Map();
+  document.querySelectorAll('#felt [data-cid]').forEach(e=>{
+    rects.set(e.dataset.cid,e.getBoundingClientRect());els.set(e.dataset.cid,e);
+  });
+  return {rects,els};
+}
+/* Snap a card back to where it used to be, then let it travel to where it now
+   belongs. It animates to its real resting place, so there is nothing left to
+   correct when the movement stops. */
+function flipFrom(el,from,ms){
+  const r=el.getBoundingClientRect();
+  const dx=from.left-r.left,dy=from.top-r.top;
+  if(Math.abs(dx)<0.5&&Math.abs(dy)<0.5)return Promise.resolve();
+  if(REDUCED)return Promise.resolve();
+  el.style.transition='none';
+  el.style.transform='translate('+dx+'px,'+dy+'px)';
+  el.style.zIndex='6';
+  void el.offsetWidth;
+  el.style.transition='transform '+ms+'ms cubic-bezier(.25,.85,.32,1)';
+  el.style.transform='translate(0,0)';
+  return wait(ms+30).then(()=>{
+    el.style.transition='';el.style.transform='';el.style.zIndex='';
+  });
+}
 function spotOn(who,act){$('spot-who').textContent=who;$('spot-act').textContent=act||'';
   $('spot').classList.add('on')}
 /* The last play stays on screen, dimmed, until the next one replaces it — nothing
@@ -1065,29 +1101,48 @@ function playMove(p,mv){
   // 1. the cards being used light up, and stay lit long enough to read
   feltEls().forEach(e=>e.classList.remove('on'));
   if(idxs.length)mark(idxs,'tgt');
+
   return wait(idxs.length?P.hold:Math.round(P.hold*0.45)).then(()=>{
     if(!alive())return;
-    // 2. the played card comes out of the hand and travels to them
     const src=handElFor(p,mv.cardId);
-    const from=src?src.getBoundingClientRect():seatCentreRect(p);
-    const flyer=spawnCard(card,from);
+    const handRect=src?src.getBoundingClientRect():seatCentreRect(p);
+    const before=cardRects();
     if(src)src.style.visibility='hidden';
-    const t=targetCentre(idxs);
-    // offset down and across so what it lands on stays readable underneath
-    const fr=flyer.getBoundingClientRect();
-    const ox=idxs.length?fr.width*0.30:0, oy=idxs.length?fr.height*0.32:0;
-    return glide(flyer,t.cx+ox,t.cy+oy,P.travel).then(()=>{
+
+    // 2a. the card is staying on the table: redraw, then slide everything, the played
+    //     card included, from wherever it was to wherever it now sits
+    if(mv.type!=='capture'){
+      commit(p,mv);
       if(!alive())return;
-      // 3. the lot is taken away, or settles as a build
-      if(mv.type!=='capture')return wait(P.settle);
-      const clones=elsFor(idxs).map(e=>{const c=liftOut(e);e.style.visibility='hidden';return c});
-      const seat=seatCentre(p);
-      return Promise.all([flyer].concat(clones)
-        .map(el=>glide(el,seat.cx,seat.cy,P.collect,true)));
-    }).then(()=>{
+      const runs=[];
+      cardRects().els.forEach((el,id)=>{
+        const from=before.rects.get(id)||(id===card.id?handRect:null);
+        if(from)runs.push(flipFrom(el,from,P.travel));
+      });
+      return Promise.all(runs).then(()=>wait(P.settle)).then(()=>{if(alive())advance()});
+    }
+
+    // 2b. a capture: the card crosses to what it is taking, and then the lot leaves together
+    const flyer=spawnCard(card,handRect);
+    const t=targetCentre(idxs),fr=flyer.getBoundingClientRect();
+    return glide(flyer,t.cx+fr.width*0.30,t.cy+fr.height*0.32,P.travel).then(()=>{
       if(!alive())return;
-      settle(p,mv);
-    });
+      const taken=[];
+      for(const i of idxs)for(const c of itemCards(st.board[i])){
+        const el=before.els.get(c.id);
+        if(el)taken.push(liftOut(el));
+      }
+      commit(p,mv);                       // the taken cards leave the table here
+      if(!alive())return;
+      const runs=[],seat=seatCentre(p);
+      cardRects().els.forEach((el,id)=>{  // survivors close the gap rather than snapping
+        const from=before.rects.get(id);
+        if(from)runs.push(flipFrom(el,from,P.collect));
+      });
+      for(const el of taken.concat([flyer]))
+        runs.push(glide(el,seat.cx,seat.cy,P.collect,true));
+      return Promise.all(runs);
+    }).then(()=>{if(alive())advance()});
   });
 }
 function seatCentreRect(p){
@@ -1102,15 +1157,10 @@ function togglePick(i){
   if(k>=0)picked.splice(k,1);else picked.push(i);
   msg='';msgBad=false;render();
 }
-function settle(p,mv){
+function commit(p,mv){apply(M.st,p,mv);render()}
+function advance(){
   const st=M.st;
-  const addId=mv.type==='add'?st.board[mv.buildIdx].id:null;   // indexes shift once cards lift
-  apply(st,p,mv);
-  // the last play of the game sweeps the table, so there may be nothing left to land on
-  const fresh=st.board.length?st.board[st.board.length-1]:null;
-  landedId=(mv.type==='trail'||mv.type==='build')?(fresh?fresh.id:null):addId;
   busy=false;hideSpot();clearFly();
-  later(()=>{landedId=null},700);
   if(st.over){render();showScores();return}
   if(M.mode==='ai'){render();maybeAI();return}
   render();passScreen();
