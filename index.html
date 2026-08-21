@@ -1346,14 +1346,14 @@ function chooseMode(){
     'and 2♠ properly, and knows you hold a collector the moment you build.</span></button>'+
     '<button class="big-btn" id="m-hs"><b>Two players, one screen</b><span>Hands stay face down '+
     'behind a pass screen between turns.</span></button>'+
-    '<button class="big-btn" id="m-net"><b>Play someone remotely</b><span>Two browsers joined '+
-    'straight to each other, wherever they are. Send a link, paste back the reply, and neither '+
-    'of you is ever sent the other\'s hand.</span></button></div>'+
+    '<button class="big-btn" id="m-net"><b>Play someone remotely</b><span>Send somebody a '+
+    'link. The game deals itself the moment they open it, and neither of you is ever sent '+
+    'the other\'s hand.</span></button></div>'+
     '<div class="sheet-foot"><button class="ghost" id="m-rules">Read the rules first</button></div>',
     s=>{
       s.querySelector('#m-ai').addEventListener('click',()=>startMatch('ai','sharp'));
       s.querySelector('#m-hs').addEventListener('click',()=>startMatch('hotseat'));
-      s.querySelector('#m-net').addEventListener('click',netSheet);
+      s.querySelector('#m-net').addEventListener('click',netHostSheet);
       s.querySelector('#m-rules').addEventListener('click',rulesSheet);
     });
 }
@@ -1406,24 +1406,36 @@ document.addEventListener('keydown',e=>{
 
 <script>
 // ===== REMOTE START =====
-/* Two browsers, no server in between. The invitation travels as a link, the reply comes
-   back as a code, and from then on every move goes straight down a WebRTC data channel.
+/* Two browsers, one link. A small relay introduces them and then copies bytes between
+   them; it is deployed from relay/relay.ts and holds nothing.
 
-   Neither side is ever sent the other's cards. The host shuffles once and makes two
-   redacted copies of the deck: each one real where a card is destined for that player or
-   for the table, blank where it is destined for the other. Both sides then run the same
-   engine over the same board, so a move needs nothing but the indexes of what it touched
-   and the name of the card that did it. A signature of the whole table rides along with
-   every move — if the two tables ever disagree the game stops rather than drifting on. */
+   The invitation is one secret in the link's fragment, which a browser never sends to a
+   server. Two different hashes of that secret give the room name the relay sees and the
+   AES-GCM key it does not, so every byte through the relay is ciphertext and the relay
+   cannot read a card, a move, or a name.
 
-const NET={pc:null,ch:null,seat:0,names:['Host','Guest'],live:false,down:null,queue:[],code:'',link:''};
-const NET_VER=1;
-const NET_ICE={iceServers:[
-  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
-  {urls:'stun:stun.cloudflare.com:3478'}
-]};
-const NET_GATHER=4000;   // stop waiting for candidates after this and use what we have
-const NET_PATIENCE=45000;
+   Neither player is ever sent the other's cards either. The engine is deterministic, so
+   the two tables only need to agree on the deal and then hear each other's moves. The
+   host shuffles once and makes two redacted copies of the deck — each real where a card
+   is destined for that player or the table, blank where it is destined for the other —
+   and keeps neither the original nor the other player's copy. A move then travels as the
+   indexes of what it touched plus the name of the card that did it, which is exactly what
+   you would see across a real table. A signature of the whole table rides along with
+   every move: if the two tables ever disagree the game stops rather than drifting on. */
+
+/* The relay, deployed from relay/relay.ts — see relay/README.md. It carries only
+   ciphertext, so it is safe for this to be public. */
+const NET_RELAY='wss://weak-mule-9436.mmaaseide23.deno.net';
+
+const NET={ws:null,key:null,room:'',secret:'',seat:0,names:['Host','Guest'],
+  live:false,down:null,dealt:false,queue:[],tail:Promise.resolve(),
+  beat:0,hello:0,heard:0,since:0};
+const NET_BEAT=5000;        // how often we say we are still here
+const NET_SILENCE=17000;    // a silence this long means they have gone
+const NET_HELLO=1500;       // how often a joiner knocks
+const NET_PATIENCE=25000;   // how long before we say nobody answered
+
+function netConfigured(){return /^wss?:\/\/[^\s]+$/.test(NET_RELAY)}
 
 function esc(t){return String(t).replace(/[&<>"']/g,c=>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -1434,112 +1446,132 @@ function cleanName(t,dflt){
   return v||dflt;
 }
 
-/* ---- packing a session description down to something pasteable ---- */
+/* ---- the secret, and the two things derived from it ---- */
 function b64url(u8){
   let s='';
   for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));
   return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 }
 function unb64url(t){
-  const s=atob(t.replace(/-/g,'+').replace(/_/g,'/'));
+  const s=atob(String(t).replace(/-/g,'+').replace(/_/g,'/'));
   const u=new Uint8Array(s.length);
   for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);
   return u;
 }
-async function packet(o){
-  const raw=new TextEncoder().encode(JSON.stringify(o));
-  if(typeof CompressionStream==='undefined')return 'u'+b64url(raw);
-  const z=new Response(new Response(raw).body.pipeThrough(new CompressionStream('deflate-raw')));
-  return 'z'+b64url(new Uint8Array(await z.arrayBuffer()));
+function newSecret(){return b64url(crypto.getRandomValues(new Uint8Array(32)))}
+async function sha256(txt){
+  return new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt)));
 }
-async function unpacket(code){
-  const tag=code[0];
+/* The room is one hash of the secret and the key is another, so knowing the room the
+   relay sees tells you nothing whatsoever about the key it does not. */
+async function netKeys(secret){
+  const r=await sha256('kasino-room|'+secret);
+  const k=await sha256('kasino-key|'+secret);
+  NET.secret=secret;
+  NET.room=Array.from(r.subarray(0,6),b=>b.toString(16).padStart(2,'0')).join('');
+  NET.key=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['encrypt','decrypt']);
+}
+async function seal(o){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},NET.key,
+    new TextEncoder().encode(JSON.stringify(o))));
+  const out=new Uint8Array(12+ct.length);
+  out.set(iv);out.set(ct,12);
+  return b64url(out);
+}
+async function unseal(txt){
   let raw;
-  try{raw=unb64url(code.slice(1))}catch(e){throw new Error('That code is damaged.')}
-  if(tag==='z'){
-    if(typeof DecompressionStream==='undefined')
-      throw new Error('This browser cannot read the code. Try a current Chrome, Safari or Firefox.');
-    try{
-      raw=new Uint8Array(await new Response(new Response(raw).body
-        .pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
-    }catch(e){throw new Error('That code is damaged.')}
-  }else if(tag!=='u')throw new Error('That does not look like a Kasino code.');
-  let o;
-  try{o=JSON.parse(new TextDecoder().decode(raw))}catch(e){throw new Error('That code is damaged.')}
-  if(!o||o.v!==NET_VER||typeof o.sdp!=='string')
-    throw new Error('That code is from a different version of the game.');
-  return o;
-}
-/* A pasted link, a bare code, or a code a chat app has wrapped over three lines. */
-function scrapeCode(text){
-  const t=String(text||'').trim();
-  const m=t.match(/[#&?](?:j|a)=([A-Za-z0-9\-_]+)/);
-  if(m)return m[1];
-  const c=t.replace(/\s+/g,'');
-  return /^[zu][A-Za-z0-9\-_]{20,}$/.test(c)?c:null;
+  try{raw=unb64url(txt)}catch(e){return null}
+  if(raw.length<29)return null;
+  try{
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12)},NET.key,
+      raw.subarray(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }catch(e){return null}   // not ours, or meddled with — there is nothing to say back
 }
 
 /* ---- the connection ---- */
-function iceSettled(pc){
-  return new Promise(res=>{
-    if(pc.iceGatheringState==='complete')return res();
-    let done=false;
-    const fin=()=>{
-      if(done)return;
-      done=true;clearTimeout(t);
-      pc.removeEventListener('icegatheringstatechange',chk);
-      res();
-    };
-    const chk=()=>{if(pc.iceGatheringState==='complete')fin()};
-    const t=setTimeout(fin,NET_GATHER);
-    pc.addEventListener('icegatheringstatechange',chk);
-  });
-}
-function netPeer(){
-  const pc=new RTCPeerConnection(NET_ICE);
-  pc.onconnectionstatechange=()=>{
-    if(NET.pc!==pc)return;
-    const s=pc.connectionState;
-    if(s==='failed')netDown('The two browsers could not reach each other.');
-    else if(s==='disconnected')setTimeout(()=>{
-      if(NET.pc===pc&&pc.connectionState!=='connected')netDown('The connection dropped.');
-    },4000);
-  };
-  return pc;
-}
-function netWire(ch){
-  NET.ch=ch;
-  ch.onopen=()=>{
-    NET.live=true;NET.down=null;
-    if(M&&M.mode==='net')renderHud();
-    if(NET.seat===0)netDeal(1,[0,0],[0,0]);
-    else netWaitSheet();
-  };
-  ch.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(err){return}netRecv(m)};
-  ch.onclose=()=>netDown(NET.names[1-NET.seat]+' left the game.');
-}
+/* Encrypting is asynchronous, so sends are chained rather than fired off in parallel:
+   two moves must never reach the other table in the wrong order. */
 function netTell(o){
-  const ch=NET.ch;
-  if(!ch||ch.readyState!=='open')return false;
-  try{ch.send(JSON.stringify(o));return true}catch(e){return false}
+  const ws=NET.ws;
+  if(!ws||ws.readyState!==1)return false;
+  NET.tail=NET.tail.then(()=>seal(o)).then(txt=>{
+    if(NET.ws===ws&&ws.readyState===1)ws.send(txt);
+  }).catch(()=>{});
+  return true;
+}
+function netConnect(){
+  const url=NET_RELAY.replace(/\/+$/,'')+'/r/'+NET.room;
+  const ws=new WebSocket(url);
+  NET.ws=ws;NET.since=Date.now();
+  ws.onopen=()=>{
+    if(NET.ws!==ws)return;
+    netBeatStart();
+    netTell({t:'hi',name:NET.names[NET.seat]});
+    if(NET.seat===1)netHelloStart();
+    netStatus();
+  };
+  ws.onmessage=e=>{
+    if(NET.ws!==ws||typeof e.data!=='string')return;
+    unseal(e.data).then(m=>{
+      if(!m||NET.ws!==ws)return;
+      NET.heard=Date.now();
+      if(!NET.live){NET.live=true;netStatus()}
+      netRecv(m);
+    });
+  };
+  ws.onerror=()=>{if(NET.ws===ws&&ws.readyState!==1)netDown('The relay could not be reached.')};
+  ws.onclose=()=>{if(NET.ws===ws)netDown('The connection to the relay closed.')};
+  return ws;
+}
+function netBeatStart(){
+  netBeatStop();
+  NET.heard=Date.now();
+  NET.beat=setInterval(()=>{
+    if(!NET.ws||NET.ws.readyState!==1)return;
+    netTell({t:'ping'});
+    if(NET.live&&Date.now()-NET.heard>NET_SILENCE)
+      netDown(NET.names[1-NET.seat]+' seems to have gone.');
+  },NET_BEAT);
+}
+function netBeatStop(){if(NET.beat){clearInterval(NET.beat);NET.beat=0}}
+/* A joiner knocks until the host answers, in case the host's tab is slow to come up. */
+function netHelloStart(){
+  netHelloStop();
+  NET.hello=setInterval(()=>{
+    if(NET.live){netHelloStop();return}
+    if(Date.now()-NET.since>NET_PATIENCE){
+      netHelloStop();
+      netNote(NET.names[0]+' does not seem to have the game open',true);
+      return;
+    }
+    netTell({t:'hi',name:NET.names[1]});
+  },NET_HELLO);
+}
+function netHelloStop(){if(NET.hello){clearInterval(NET.hello);NET.hello=0}}
+function netStatus(){
+  if(M&&M.mode==='net')renderHud();
+  if(veilKind==='nethost')netNote(NET.live?'connected — dealing':'waiting for them to open it');
+  if(veilKind==='netjoin'&&NET.live)netNote('connected — waiting for the deal');
 }
 function netTeardown(){
-  const pc=NET.pc,ch=NET.ch;
-  NET.pc=null;NET.ch=null;NET.live=false;NET.queue=[];
-  if(ch){ch.onopen=ch.onmessage=ch.onclose=ch.onerror=null;try{ch.close()}catch(e){}}
-  if(pc){pc.onconnectionstatechange=pc.ondatachannel=null;try{pc.close()}catch(e){}}
+  const ws=NET.ws;
+  NET.ws=null;NET.live=false;NET.queue=[];NET.dealt=false;NET.tail=Promise.resolve();
+  netBeatStop();netHelloStop();
+  if(ws){ws.onopen=ws.onmessage=ws.onclose=ws.onerror=null;try{ws.close()}catch(e){}}
 }
 function netDown(reason){
   if(NET.down)return;
-  const playing=NET.live||(M&&M.mode==='net');
+  const playing=!!(M&&M.mode==='net');
   NET.down=reason;
   netTeardown();
   if(M&&M.mode==='net')renderHud();
   if(!playing){netNote(reason,true);return}
   clearTimers();busy=false;
   openVeil('netdown','<h2>Connection lost</h2><p>'+esc(reason)+
-    ' A direct game cannot be picked up where it left off — the cards went with the '+
-    'connection. Deal again from the menu.</p>'+
+    ' A game cannot be picked up where it left off — the cards went with the connection. '+
+    'Deal again from the menu.</p>'+
     '<div class="sheet-foot"><button class="go" id="nd-go">Back to the menu</button></div>',
     s=>s.querySelector('#nd-go').addEventListener('click',()=>{
       M=null;$('c-net').hidden=true;chooseMode();
@@ -1547,8 +1579,8 @@ function netDown(reason){
 }
 function netQuit(){
   netTell({t:'bye'});
-  NET.down='quit';
-  netTeardown();
+  NET.down='quit';                       // stop the close being reported as a fault
+  NET.tail.then(netTeardown,netTeardown);
   clearTimers();busy=false;M=null;
   $('c-net').hidden=true;
   chooseMode();
@@ -1586,6 +1618,7 @@ function netDeal(game,totals,wins){
   if(!netTell({t:'start',game,dealer,deck:deckCode(real,plan,0),totals,wins})){
     netDown('The deal could not be sent.');return;
   }
+  NET.dealt=true;
   netMatch({game,dealer,deck:deckCode(real,plan,1),totals,wins});
 }
 function netMatch(info){
@@ -1667,8 +1700,19 @@ function netSend(mv){
 }
 function netRecv(m){
   if(!m||typeof m.t!=='string')return;
+  if(m.t==='ping')return;                        // the heartbeat is its own message
+  if(m.t==='hi'){
+    NET.names[1-NET.seat]=cleanName(m.name,NET.seat===0?'Guest':'Host');
+    if(NET.seat===0){
+      netTell({t:'hi',name:NET.names[0]});       // so they know we are here
+      if(!NET.dealt)netDeal(1,[0,0],[0,0]);
+    }else netHelloStop();
+    netStatus();
+    return;
+  }
   if(m.t==='start'){
     if(NET.seat===0)return;
+    netHelloStop();
     try{netMatch(m)}catch(e){netDown('The deal did not come through.')}
     return;
   }
@@ -1704,10 +1748,8 @@ function netNext(match,btn){
 
 /* ---- the sheets ---- */
 function netNote(text,bad){
-  ['net-note','net-err'].forEach(id=>{
-    const el=$('sheet').querySelector('#'+id);
-    if(el){el.textContent=text||'';el.classList.toggle('bad',!!bad)}
-  });
+  const el=$('sheet').querySelector('#net-note');
+  if(el){el.textContent=text||'';el.classList.toggle('bad',!!bad)}
 }
 function selectNode(el){
   const r=document.createRange();r.selectNodeContents(el);
@@ -1721,176 +1763,78 @@ function netCopy(text,btn,node){
     navigator.clipboard.writeText(text).then(()=>settle('Copied'),fail);
   else fail();
 }
-function netPatience(){
-  later(()=>{
-    if(!NET.live&&!NET.down&&(veilKind==='nethost'||veilKind==='netjoin'))
-      netNote('still nothing — check the whole code went across',false);
-  },NET_PATIENCE);
-}
-
-function netSheet(){
-  openVeil('net','<h2>Play someone remotely</h2>'+
-    '<p>The two browsers talk directly to each other. One of you sends an invitation, the '+
-    'other sends a reply back, and that is the whole connection — no server holds the game '+
-    'and neither of you is ever sent the other\'s hand. The deal is cut for at random, and '+
-    'a match is two games with the deal changing hands.</p>'+
-    '<div class="pick-row">'+
-    '<button class="big-btn" id="n-host"><b>Invite someone</b><span>Makes a link to send them '+
-    'by any means you like. They send you a short reply to paste back.</span></button>'+
-    '<button class="big-btn" id="n-join"><b>I have an invitation</b><span>Paste the link or '+
-    'code somebody sent you.</span></button></div>'+
-    '<div class="sheet-foot"><button class="ghost" id="n-back">Back</button></div>',
-    s=>{
-      s.querySelector('#n-host').addEventListener('click',netHostSheet);
-      s.querySelector('#n-join').addEventListener('click',()=>netJoinSheet(null));
-      s.querySelector('#n-back').addEventListener('click',chooseMode);
-    });
-}
 
 function netHostSheet(){
+  if(!netConfigured()){netSetupSheet();return}
+  netTeardown();
+  NET.down=null;NET.seat=0;NET.names=['Host','Guest'];
   openVeil('nethost','<h2>Invite someone</h2>'+
-    '<p>Two steps: send them the link, then paste back the reply they give you. Both of you '+
-    'need to stay on this page while you do it — closing it throws the connection away.</p>'+
-    '<div id="nh-step0">'+
-      '<label class="net-lab" for="nh-name">What should they call you?</label>'+
-      '<input class="net-name" id="nh-name" maxlength="14" placeholder="Host" autocomplete="off">'+
-      '<div class="sheet-foot"><button class="go" id="nh-make">Make the link</button>'+
+    '<p>Send this link and the game deals itself the moment they open it. Nothing to paste '+
+    'back. Stay on this page while you wait — the invitation only works while it is open.</p>'+
+    '<label class="net-lab" for="nh-name">What should they call you?</label>'+
+    '<input class="net-name" id="nh-name" maxlength="14" placeholder="Host" autocomplete="off">'+
+    '<div class="net-lab">Send them this link</div>'+
+    '<div class="code" id="nh-link">making it…</div>'+
+    '<div class="sheet-foot tight"><button class="go" id="nh-copy">Copy the link</button>'+
       '<button class="ghost" id="nh-back">Back</button>'+
-      '<span class="net-stat" id="net-err"></span></div></div>'+
-    '<div id="nh-rest" hidden>'+
-      '<h4>1 &nbsp;·&nbsp; send them this link</h4>'+
-      '<div class="code" id="nh-link"></div>'+
-      '<div class="sheet-foot tight">'+
-        '<button class="go" id="nh-copy">Copy the link</button>'+
-        '<button class="ghost" id="nh-copyc">Copy the code only</button></div>'+
-      '<h4>2 &nbsp;·&nbsp; paste back the reply they send you</h4>'+
-      '<textarea class="net-in" id="nh-ans" spellcheck="false" '+
-        'placeholder="Their reply code goes here"></textarea>'+
-      '<div class="sheet-foot tight"><button class="go" id="nh-go">Connect</button>'+
-        '<button class="ghost" id="nh-back2">Start over</button>'+
-        '<span class="net-stat" id="net-note"></span></div>'+
-    '</div>',
+      '<span class="net-stat" id="net-note"></span></div>',
     s=>{
-      const mk=s.querySelector('#nh-make'),back=()=>{netTeardown();netSheet()};
-      s.querySelector('#nh-back').addEventListener('click',back);
-      s.querySelector('#nh-back2').addEventListener('click',back);
-      mk.addEventListener('click',()=>{
-        mk.disabled=true;mk.textContent='Gathering…';netNote('');
-        netMakeOffer(s.querySelector('#nh-name').value).then(()=>{
-          s.querySelector('#nh-link').textContent=NET.link;
-          s.querySelector('#nh-rest').hidden=false;
-          s.querySelector('#nh-step0').hidden=true;
-          netPatience();
-          s.querySelector('#nh-ans').focus();
-        },e=>{
-          mk.disabled=false;mk.textContent='Make the link';
-          netNote(e.message||'That did not work.',true);
-        });
-      });
-      s.querySelector('#nh-copy').addEventListener('click',e=>
-        netCopy(NET.link,e.currentTarget,s.querySelector('#nh-link')));
-      s.querySelector('#nh-copyc').addEventListener('click',e=>
-        netCopy(NET.code,e.currentTarget,s.querySelector('#nh-link')));
-      const go=s.querySelector('#nh-go');
-      go.addEventListener('click',()=>{
-        go.disabled=true;netNote('connecting…');
-        netTakeAnswer(s.querySelector('#nh-ans').value).then(
-          ()=>netNote('connecting…'),
-          e=>{go.disabled=false;netNote(e.message||'That did not work.',true)});
-      });
+      s.querySelector('#nh-back').addEventListener('click',()=>{netTeardown();chooseMode()});
+      const nameBox=s.querySelector('#nh-name');
+      nameBox.addEventListener('input',()=>{NET.names[0]=cleanName(nameBox.value,'Host')});
+      const secret=newSecret();
+      netKeys(secret).then(()=>{
+        NET.link=location.origin+location.pathname+'#r='+secret;
+        const box=s.querySelector('#nh-link');
+        box.textContent=NET.link;
+        s.querySelector('#nh-copy').addEventListener('click',e=>
+          netCopy(NET.link,e.currentTarget,box));
+        netConnect();
+        netNote('waiting for them to open it');
+      },()=>netNote('This browser cannot make an invitation.',true));
     });
 }
-async function netMakeOffer(name){
-  netTeardown();
-  NET.down=null;NET.seat=0;
-  NET.names=[cleanName(name,'Host'),'Guest'];
-  const pc=netPeer();NET.pc=pc;
-  netWire(pc.createDataChannel('kasino',{ordered:true}));
-  await pc.setLocalDescription(await pc.createOffer());
-  await iceSettled(pc);
-  NET.code=await packet({v:NET_VER,k:'o',n:NET.names[0],sdp:pc.localDescription.sdp});
-  NET.link=location.origin+location.pathname+'#j='+NET.code;
-}
-async function netTakeAnswer(text){
-  const code=scrapeCode(text);
-  if(!code)throw new Error('That does not look like a reply code.');
-  const o=await unpacket(code);
-  if(o.k!=='a')throw new Error('That is an invitation, not a reply.');
-  if(!NET.pc)throw new Error('The invitation has gone stale — make a new one.');
-  NET.names[1]=cleanName(o.n,'Guest');
-  await NET.pc.setRemoteDescription({type:'answer',sdp:o.sdp});
-}
-
-function netJoinSheet(code){
-  const have=!!code;
+function netJoinSheet(secret){
   openVeil('netjoin','<h2>Join the game</h2>'+
-    '<p>Send back the code this makes and the two browsers will find each other. Stay on '+
-    'this page until they do — the reply is only good while it is open.</p>'+
-    '<div id="nj-step0">'+
-      '<div id="nj-inbox"'+(have?' hidden':'')+'>'+
-        '<label class="net-lab" for="nj-in">The invitation they sent you</label>'+
-        '<textarea class="net-in" id="nj-in" spellcheck="false" '+
-          'placeholder="Paste the link or the code"></textarea></div>'+
-      '<label class="net-lab" for="nj-name">What should they call you?</label>'+
-      '<input class="net-name" id="nj-name" maxlength="14" placeholder="Guest" autocomplete="off">'+
-      '<div class="sheet-foot"><button class="go" id="nj-make">Make my reply</button>'+
-      '<button class="ghost" id="nj-back">Back</button>'+
-      '<span class="net-stat" id="net-err"></span></div></div>'+
-    '<div id="nj-rest" hidden>'+
-      '<h4>Send them this code</h4>'+
-      '<div class="code" id="nj-code"></div>'+
-      '<div class="sheet-foot tight"><button class="go" id="nj-copy">Copy the code</button>'+
-        '<button class="ghost" id="nj-back2">Start over</button>'+
-        '<span class="net-stat" id="net-note">waiting for them to paste it in</span></div>'+
-    '</div>',
+    '<p>Somebody has invited you to a game of Kasino — six deals to a game, two games to '+
+    'the match, and the deal cut for at random. Tell them what to call you and you are in.</p>'+
+    '<label class="net-lab" for="nj-name">What should they call you?</label>'+
+    '<input class="net-name" id="nj-name" maxlength="14" placeholder="Guest" autocomplete="off">'+
+    '<div class="sheet-foot"><button class="go" id="nj-go">Join the game</button>'+
+      '<button class="ghost" id="nj-back">Play on my own instead</button>'+
+      '<span class="net-stat" id="net-note"></span></div>',
     s=>{
-      const mk=s.querySelector('#nj-make'),back=()=>{netTeardown();netSheet()};
-      s.querySelector('#nj-back').addEventListener('click',back);
-      s.querySelector('#nj-back2').addEventListener('click',back);
-      mk.addEventListener('click',()=>{
-        const src=have?code:scrapeCode(s.querySelector('#nj-in').value);
-        if(!src){netNote('That does not look like an invitation.',true);return}
-        mk.disabled=true;mk.textContent='Gathering…';netNote('');
-        netMakeAnswer(src,s.querySelector('#nj-name').value).then(reply=>{
-          s.querySelector('#nj-code').textContent=reply;
-          s.querySelector('#nj-rest').hidden=false;
-          s.querySelector('#nj-step0').hidden=true;
-          NET.code=reply;
-          netNote('waiting for them to paste it in');
-          netPatience();
-        },e=>{
-          mk.disabled=false;mk.textContent='Make my reply';
-          netNote(e.message||'That did not work.',true);
-        });
+      const go=s.querySelector('#nj-go');
+      s.querySelector('#nj-back').addEventListener('click',()=>{netTeardown();chooseMode()});
+      go.addEventListener('click',()=>{
+        if(!netConfigured()){netNote('This game has no relay set up.',true);return}
+        go.disabled=true;go.textContent='Joining…';netNote('');
+        netTeardown();
+        NET.down=null;NET.seat=1;
+        NET.names=['Host',cleanName(s.querySelector('#nj-name').value,'Guest')];
+        netKeys(secret).then(()=>{netConnect();netNote('knocking…')},
+          ()=>{go.disabled=false;go.textContent='Join the game';
+            netNote('That invitation is damaged.',true)});
       });
-      s.querySelector('#nj-copy').addEventListener('click',e=>
-        netCopy(NET.code,e.currentTarget,s.querySelector('#nj-code')));
-      if(!have)s.querySelector('#nj-in').focus();
+      s.querySelector('#nj-name').focus();
     });
 }
-async function netMakeAnswer(code,name){
-  const o=await unpacket(code);
-  if(o.k!=='o')throw new Error('That is a reply code, not an invitation.');
-  netTeardown();
-  NET.down=null;NET.seat=1;
-  NET.names=[cleanName(o.n,'Host'),cleanName(name,'Guest')];
-  const pc=netPeer();NET.pc=pc;
-  pc.ondatachannel=e=>netWire(e.channel);
-  await pc.setRemoteDescription({type:'offer',sdp:o.sdp});
-  await pc.setLocalDescription(await pc.createAnswer());
-  await iceSettled(pc);
-  return await packet({v:NET_VER,k:'a',n:NET.names[1],sdp:pc.localDescription.sdp});
-}
-
-function netWaitSheet(){
-  openVeil('netwait','<h2>Connected</h2><p>You are joined straight to <b>'+
-    esc(NET.names[0])+'</b>. Waiting for them to cut for the deal.</p>');
+function netSetupSheet(){
+  openVeil('netsetup','<h2>Remote play needs a relay</h2>'+
+    '<p>Two browsers need somewhere to meet. <b>relay/relay.ts</b> in this repository is '+
+    'the whole thing — paste it into a Deno Deploy playground, press Save, and put the URL '+
+    'it gives you into <b>NET_RELAY</b> at the top of the remote-play script in '+
+    '<b>index.html</b>. It carries only ciphertext: the key never leaves the two browsers, '+
+    'so the relay cannot read a card.</p>'+
+    '<p>See <b>relay/README.md</b> for the three steps.</p>'+
+    '<div class="sheet-foot"><button class="go" id="ns-back">Back</button></div>',
+    s=>s.querySelector('#ns-back').addEventListener('click',chooseMode));
 }
 function netMenu(){
   const them=esc(NET.names[1-NET.seat]);
   openVeil('netmenu','<h2>Remote game</h2>'+
-    '<p>You are playing <b>'+them+'</b> over a direct connection between the two browsers. '+
-    'Starting a new match deals again from game one, for both of you.</p>'+
+    '<p>You are playing <b>'+them+'</b> through the relay, which sees nothing but '+
+    'ciphertext. Starting a new match deals again from game one, for both of you.</p>'+
     '<div class="sheet-foot"><button class="go" id="nm-new">New match</button>'+
     '<button class="ghost" id="nm-back">Back to the table</button>'+
     '<button class="ghost" id="nm-quit">Leave the game</button></div>',
@@ -1904,12 +1848,12 @@ function netMenu(){
 
 /* Only when the page is really going away. A phone putting the tab into the back/forward
    cache also fires this, and that must not read as walking out of the game. */
-window.addEventListener('pagehide',e=>{if(!e.persisted&&NET.ch)netTell({t:'bye'})});
+window.addEventListener('pagehide',e=>{if(!e.persisted&&NET.ws)netTell({t:'bye'})});
 
 /* An invitation in the address bar goes straight to the join sheet. */
 function boot(){
-  const m=(location.hash||'').match(/^#j=([A-Za-z0-9\-_]+)$/);
-  if(m&&typeof RTCPeerConnection!=='undefined'){netJoinSheet(m[1]);return}
+  const m=(location.hash||'').match(/^#r=([A-Za-z0-9\-_]{40,50})$/);
+  if(m&&typeof WebSocket!=='undefined'){netJoinSheet(m[1]);return}
   chooseMode();
 }
 boot();

@@ -1,8 +1,8 @@
 # Kasino
 
 The Norwegian two-player card game, playable in a browser — against the computer, across
-one screen, or against someone anywhere. No build step, no dependencies, no server:
-`index.html` is the whole game.
+one screen, or against someone anywhere. No build step and no dependencies: `index.html`
+is the whole game, plus 88 lines of relay if you want to play somebody remotely.
 
 **Play:** https://mmaaseide23.github.io/Kasino/
 **Rules:** https://mmaaseide23.github.io/Kasino/rules.html
@@ -42,35 +42,55 @@ between turns, or against somebody remotely.
 
 ## Playing someone remotely
 
-The two browsers talk directly to each other over a WebRTC data channel. There is no
-server, no account and no room list — the invitation *is* the connection.
+Send somebody a link. The game deals itself the moment they open it — there is nothing to
+paste back, and no code to read out.
 
-1. One player picks **Invite someone**, which produces a link, about 750 characters of
-   it. Send it however you like: iMessage, Discord, email.
-2. The other opens it, types a name, and gets a reply code back.
-3. The first pastes that code in and presses **Connect**.
+```
+you                                    them
+---                                    ----
+Play someone remotely
+  -> kasino/#r=GAXzRr8r2AKx...
+       |  send it by anything
+       v
+                              opens the link, types a name
+                              -> playing
 
-Both of you have to stay on the page while you do it — the invitation and the reply are
-only good while the tab that made them is open. After that the connection is direct and
-the handshake is done with.
+68 characters. One click at the far end.
+```
 
-**Neither side is ever sent the other's cards.** The engine is deterministic, so the two
+It needs a relay, because two browsers have no way to find each other on their own.
+[`relay/relay.ts`](relay/relay.ts) is the whole thing: 88 lines, no dependencies, free to
+run, and already deployed and wired in. To point the game at your own instead, paste that
+file into a Deno Deploy playground and put the URL it gives you in `NET_RELAY` at the top
+of the fourth script block in `index.html` — [`relay/README.md`](relay/README.md) has the
+three steps. If `NET_RELAY` is ever empty, the menu option explains itself rather than
+failing.
+
+**The relay cannot read the game.** The link carries a secret in its `#fragment`, which a
+browser never sends to a server. Two different hashes of that secret give the room name
+the relay sees and the AES-GCM key it does not, so every frame through it is ciphertext
+and the room name gives away nothing about the key. Measured over a full two-game match
+against the live relay: 223 frames captured at the two browsers, every one of them opaque
+base64url, not one containing so much as a `{`, not one parseable as JSON. About 56 KB for
+the whole match.
+
+**Neither player is ever sent the other's cards.** The engine is deterministic, so the two
 tables only need to agree on the deal and then hear each other's moves. The player who
 invites shuffles once and makes two redacted copies of the deck — each one real where a
 card is destined for that player or for the table, blank where it is destined for the
-other — and keeps neither the original nor the other player's copy. A move then travels
-as the indexes of what it touched plus the name of the card that did it, which is exactly
-what you would see across a real table. Opening the console gets you a hand full of
-blanks.
+other — and keeps neither the original nor the other player's copy. A move then travels as
+the indexes of what it touched plus the name of the card that did it, which is exactly
+what you would see across a real table. Opening the console gets you a hand full of blanks.
 
 Every move carries a signature of the whole table with it — the board, the piles, the
 counts, whose turn it is. If the two tables ever disagree, the game says so and stops
 rather than drifting on into nonsense.
 
-Two things to know. There is no TURN relay, so a small number of network pairs (strict
-corporate NATs, some mobile carriers) cannot be joined at all; you are told so rather
-than left waiting. And a dropped connection cannot be picked up again — the cards went
-with it.
+Because the relay carries the game rather than just introducing the two browsers, there is
+no NAT to traverse and no STUN or TURN in the picture: if both of you can reach the relay,
+you can play. Two things to know all the same. The invitation only works while the tab
+that made it is open, so the inviting player has to stay on the page. And a dropped
+connection cannot be picked up again — the cards went with it.
 
 ## The opponent
 
@@ -104,12 +124,17 @@ Then open http://localhost:8811/.
 ## Layout
 
 ```
-index.html   the whole game — rules engine, opponent, interface, remote play
-rules.html   the rules, written out in full
+index.html      the whole game — rules engine, opponent, interface, remote play
+rules.html      the rules, written out in full
+relay/relay.ts  the relay, for remote games — 88 lines, deployed separately
+relay/README.md how to deploy it
 ```
 
 `index.html` has four script blocks, in order: the rules engine (values, dealing, legal
 moves, scoring), the opponent, the interface, and remote play. The engine is pure logic
-with no DOM access, so it can be pulled out and tested on its own — and remote play
-leans on exactly that, since two browsers running the same pure engine over the same
-board stay in step on nothing but a list of moves.
+with no DOM access, so it can be pulled out and tested on its own — and remote play leans
+on exactly that, since two browsers running the same pure engine over the same board stay
+in step on nothing but a list of moves.
+
+The relay is the only piece that is not this one file, and it is the only piece that
+cannot be. It holds no state worth keeping and knows nothing about Kasino.
